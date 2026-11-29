@@ -45,3 +45,25 @@ SQLite databases with recognized headers and `.db`, `.sqlite` or `.sqlite3` exte
 The ZIP manifest lists skipped links, junctions, selected dependency caches and SQLite sidecars consolidated into snapshots. Include a link target explicitly if its contents matter. Use `--all-files` to include dependency caches. The backup preserves regular file contents, modification times and empty directories. Recreate Windows permissions, alternate data streams, link topology and machine-bound credentials separately if required. A full disk image serves a different recovery purpose.
 
 SHA-256 detects file damage. Use archives and manifests from trusted storage.
+
+## Restore after formatting Windows
+
+Run from a separate PowerShell window after closing Codex and ChatGPT. The active-profile option resolves the current Windows account automatically, including when its name changed after reinstalling.
+
+```powershell
+py -3 workspace_backup.py restore E:\Backups\work.zip --active-profile
+py -3 workspace_backup.py restore E:\Preformat-20261129-Work --active-profile
+```
+
+Choose either the ZIP or the previous TAR backup folder. Use --overwrite only when you intend to replace conflicting files. Installed files are read back and verified.
+
+If Windows denies access to an old backup, open PowerShell as Administrator and grant the current account access to that specific backup folder first.
+
+```powershell
+$backupPath = 'E:\Preformat-20261129-Work'
+$accountSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+takeown /F $backupPath /R /D Y
+icacls $backupPath /grant "*${accountSid}:(OI)(CI)RX" /T
+```
+
+Then run the restore as your normal Windows user. Desktop databases with active sidecars require the application to be closed. Restoring local application data across versions may require signing in again.

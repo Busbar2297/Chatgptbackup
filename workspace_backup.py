@@ -347,27 +347,33 @@ def apply_profile(stage, dest, overwrite):
         path.mkdir(parents=True, exist_ok=True)
     for item, path in files:
         # Staging and target share a volume. Each verified file is installed atomically.
+        with item.open("rb") as verified:
+            digest = copy_hash(verified)
         if overwrite:
             item.replace(path)
         else:
             item.rename(path)
+        with path.open("rb") as installed:
+            if copy_hash(installed) != digest:
+                raise ValueError(f"Installed file differs: {path}")
 
 
 def restore(args):
     archive = absolute(args.archive)
-    dest = absolute(args.to or args.to_profile)
-    if args.overwrite and not args.to_profile:
+    dest = absolute(Path.home() if args.active_profile else args.to or args.to_profile)
+    direct = bool(args.active_profile or args.to_profile)
+    if args.overwrite and not direct:
         raise ValueError("--overwrite requires --to-profile")
-    if not args.to_profile and (dest.exists() or linked(dest)):
+    if not direct and (dest.exists() or linked(dest)):
         raise ValueError("Choose a new restore directory. Existing paths are protected.")
     if any(linked(p) for p in (dest, *dest.parents)):
         raise ValueError("Choose a restore destination without junctions or symlinks.")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=dest if args.to_profile and dest.is_dir() else dest.parent) as folder:
+    with tempfile.TemporaryDirectory(dir=dest if direct and dest.is_dir() else dest.parent) as folder:
         stage = Path(folder) / "restored"
         stage.mkdir()
         result = inspect_archive(archive, stage)
-        if args.to_profile:
+        if direct:
             apply_profile(stage, dest, args.overwrite)
         else:
             stage.rename(dest)
@@ -391,6 +397,7 @@ def main():
             cmd.add_argument("--all-files", action="store_true", help="Include dependency cache directories")
         if op == "restore":
             destination = cmd.add_mutually_exclusive_group(required=True)
+            destination.add_argument("--active-profile", action="store_true", help="Restore into the currently signed-in Windows profile")
             destination.add_argument("--to", help="New destination directory")
             destination.add_argument("--to-profile", help="Restore profile-relative files into this Windows profile")
             cmd.add_argument("--overwrite", action="store_true", help="Replace differing files in --to-profile")
